@@ -59,7 +59,7 @@ def floor_area_sqm(metadata: pd.DataFrame) -> pd.Series:
 
 def add_area_comparison(summary: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataFrame:
     result = summary.copy()
-    result["floor_area_sqm"] = result["building_id"].map(floor_area_sqm(metadata))
+    result["floor_area_sqm"] = result["building_id"].map(floor_area_sqm(metadata)).astype("float64")
     result["mean_daily_units_per_sqm"] = result["mean_daily_reading"] / result["floor_area_sqm"]
     return result
 
@@ -84,7 +84,7 @@ def assign_review_periods(flagged: pd.DataFrame) -> pd.DataFrame:
     result["date"] = pd.to_datetime(result["date"])
     if result.duplicated(["building_id", "date"]).any():
         raise ValueError("Review periods require one row per building and date")
-    gaps = result.groupby("building_id")["date"].diff().dt.days.ne(1)
+    gaps = result.groupby("building_id", observed=True)["date"].diff().dt.days.ne(1)
     groups = gaps.cumsum()
     result["period_start"] = result.groupby(groups)["date"].transform("min")
     result["period_end"] = result.groupby(groups)["date"].transform("max")
@@ -94,7 +94,7 @@ def assign_review_periods(flagged: pd.DataFrame) -> pd.DataFrame:
 
 
 def summarize_review_periods(flagged: pd.DataFrame) -> pd.DataFrame:
-    return flagged.groupby(["building_id", "review_period_id"], as_index=False).agg(
+    return flagged.groupby(["building_id", "review_period_id"], observed=True, as_index=False).agg(
         period_start=("date", "min"),
         period_end=("date", "max"),
         review_days=("date", "size"),
@@ -106,7 +106,7 @@ def summarize_review_periods(flagged: pd.DataFrame) -> pd.DataFrame:
 
 
 def summarize_review_queue(flagged: pd.DataFrame) -> pd.DataFrame:
-    return flagged.groupby("building_id", as_index=False).agg(
+    return flagged.groupby("building_id", observed=True, as_index=False).agg(
         review_days=("date", "size"),
         review_periods=("review_period_id", "nunique"),
         longest_period_days=("period_days", "max"),

@@ -31,7 +31,7 @@ METADATA_FILE = ROOT / "data" / "metadata.csv"
 st.set_page_config(page_title="Group 1 | Building Energy Review", page_icon="⚡", layout="wide")
 
 
-@st.cache_data(show_spinner="Loading prepared daily data...")
+@st.cache_data(max_entries=1, show_spinner="Loading prepared daily data...")
 def load_data(
     daily_path: str,
     daily_mtime_ns: int,
@@ -47,7 +47,8 @@ def load_data(
     if id_col:
         metadata = metadata.set_index(id_col)
     metadata.index = metadata.index.astype(str)
-    daily["building_id"] = daily["building_id"].astype(str)
+    # Repeated building labels use integer codes instead of one string per day.
+    daily["building_id"] = daily["building_id"].astype("category")
     daily["date"] = pd.to_datetime(daily["date"], errors="coerce")
     common = set(daily["building_id"]).intersection(metadata.index)
     if not common:
@@ -85,7 +86,7 @@ def verified_prepared_scores(daily_path, daily_version, manifest_version, prepar
     return prepared_scores_current(Path(daily_path), minimum_hours)
 
 
-@st.cache_data(max_entries=3, show_spinner="Calculating coverage-adjusted review signals...")
+@st.cache_data(max_entries=1, show_spinner="Calculating coverage-adjusted review signals...")
 def apply_coverage_scores(data: pd.DataFrame, minimum_hours: int, use_prepared: bool) -> pd.DataFrame:
     """Recalculate scores so the selected coverage rule controls the history."""
     if use_prepared and {"robust_z", "stable_baseline_shift", "history_count"}.issubset(data.columns):
@@ -181,7 +182,8 @@ use_prepared = verified_prepared_scores(
     str(DAILY_FILE), file_version(DAILY_FILE), file_version(DAILY_FILE.with_suffix(".manifest.json")),
     file_version(ROOT / "prepare_data.py"), SCORING_VERSION, minimum_hours,
 )
-data = apply_coverage_scores(data, minimum_hours, use_prepared)
+if not use_prepared:
+    data = apply_coverage_scores(data, minimum_hours, use_prepared=False)
 data["eligible_reading"] = data["valid_hours"] >= minimum_hours
 data["Review status"] = classify_review_status(data, minimum_hours, threshold)
 filtered_ids = metadata.index
@@ -204,6 +206,7 @@ elif isinstance(selected_dates, tuple) and len(selected_dates) == 1:
 else:
     start_date = end_date = selected_dates
 period = view[view["date"].between(pd.Timestamp(start_date), pd.Timestamp(end_date))].copy()
+del data, view
 if period.empty:
     st.info("No readings fall in the selected date range.")
     st.stop()
@@ -230,16 +233,17 @@ st.caption(
 # Add stable metadata labels once so every view uses the same building-level keys.
 period["Site"] = period["building_id"].map(site_values.to_dict()) if site_values is not None else "All sites"
 period["Primary use"] = period["building_id"].map(use_values.to_dict()) if use_values is not None else "All buildings"
-period["Month"] = period["date"].dt.month
-period["Month name"] = period["date"].dt.strftime("%b")
+period["Site"] = period["Site"].astype("category")
+period["Primary use"] = period["Primary use"].astype("category")
+period["Month"] = period["date"].dt.month.astype("uint8")
 
 valid = period[period["eligible_reading"] & period["daily_reading"].notna()].copy()
 area_values = floor_area_sqm(metadata)
-valid["floor_area_sqm"] = valid["building_id"].map(area_values)
+valid["floor_area_sqm"] = valid["building_id"].map(area_values).astype("float64")
 valid["daily_units_per_sqm"] = valid["daily_reading"] / valid["floor_area_sqm"]
 area_audit = metadata_completeness(metadata, valid["building_id"].unique())
 building_count = valid["building_id"].nunique()
-observed_coverage = period.groupby("building_id")["coverage"].mean().mean()
+observed_coverage = period.groupby("building_id", observed=True)["coverage"].mean().mean()
 events = valid[(valid["robust_z"] >= threshold) | valid["stable_baseline_shift"]].copy()
 events["Review reason"] = np.where(
     events["stable_baseline_shift"], "Increase from stable baseline", "Robust z-score threshold"
@@ -329,7 +333,7 @@ with overview:
         if weekly:
             st.caption("Weeks run Monday–Sunday. Orange diamonds mark weeks with fewer than 7 selected calendar days; compare their totals with care. Hover for the actual dates and days with eligible readings. A recorded day has at least one eligible building; the contributing buildings can vary. Missing readings are not filled or extrapolated.")
     with right:
-        ranking = valid.groupby("building_id", as_index=False).agg(
+        ranking = valid.groupby("building_id", observed=True, as_index=False).agg(
             recorded_reading=("daily_reading", "sum"),
             eligible_days=("daily_reading", "count"),
             mean_daily_reading=("daily_reading", "mean"),
@@ -414,7 +418,7 @@ with relationships:
     comparison_label = "kWh/m² per eligible day" if per_area else "kWh per eligible day"
     relation_metric = st.radio("Measure", ["Mean daily reading", "Median daily reading"], horizontal=True)
     metric_name = "mean_daily_reading" if relation_metric.startswith("Mean") else "median_daily_reading"
-    by_building = valid.groupby(["building_id", "Site", "Primary use"], as_index=False).agg(
+    by_building = valid.groupby(["building_id", "Site", "Primary use"], observed=True, as_index=False).agg(
         mean_daily_reading=("daily_reading", "mean"),
         median_daily_reading=("daily_reading", "median"),
         eligible_days=("daily_reading", "count"),
@@ -427,12 +431,12 @@ with relationships:
     comparison_buildings = by_building[by_building[metric_name].notna()]
     st.caption(f"Comparison includes {len(comparison_buildings):,} buildings with a valid selected measure. Area-normalized views omit missing, non-finite, or non-positive floor areas; no area or occupants are imputed.")
 
-    use_summary = comparison_buildings.groupby("Primary use", as_index=False).agg(
+    use_summary = comparison_buildings.groupby("Primary use", observed=True, as_index=False).agg(
         typical_reading=(metric_name, "median"),
         buildings=("building_id", "nunique"),
         eligible_days=("eligible_days", "sum"),
     ).sort_values("typical_reading", ascending=False)
-    site_summary = comparison_buildings.groupby("Site", as_index=False).agg(
+    site_summary = comparison_buildings.groupby("Site", observed=True, as_index=False).agg(
         typical_reading=(metric_name, "median"),
         buildings=("building_id", "nunique"),
     ).sort_values("typical_reading", ascending=False)
@@ -474,9 +478,11 @@ with relationships:
 
     st.markdown("**Month and recorded use**")
     month_order = list(range(1, 13))
-    monthly_input = valid.assign(comparison_reading=valid["daily_units_per_sqm"] if per_area else valid["daily_reading"])
+    monthly_input = valid[["Month", "Primary use", "building_id"]].assign(
+        comparison_reading=valid["daily_units_per_sqm"] if per_area else valid["daily_reading"]
+    )
     monthly_input = monthly_input[monthly_input["comparison_reading"].notna()]
-    monthly = monthly_input.groupby(["Month", "Primary use"], as_index=False).agg(
+    monthly = monthly_input.groupby(["Month", "Primary use"], observed=True, as_index=False).agg(
         mean_daily_reading=("comparison_reading", "mean"),
         building_days=("building_id", "count"),
     )
@@ -487,7 +493,7 @@ with relationships:
                       labels={"mean_daily_reading": comparison_label, "Month": "Month"},
                       title="Seasonal pattern by building use")
     else:
-        overall_monthly = monthly_input.groupby("Month", as_index=False)["comparison_reading"].mean()
+        overall_monthly = monthly_input.groupby("Month", observed=True, as_index=False)["comparison_reading"].mean()
         fig = px.line(overall_monthly, x="Month", y="comparison_reading", markers=True, labels={"comparison_reading": comparison_label}, title="Seasonal pattern")
     fig.update_layout(height=400, margin=dict(l=8, r=8, t=50, b=8), xaxis=dict(dtick=1))
     st.plotly_chart(fig, width="stretch")
@@ -601,3 +607,7 @@ with methods:
         st.caption("Original download date unverified. Future downloads record their timestamp and source revision automatically.")
     csv_download("Download filtered relationship table (CSV)", by_building, "building_relationships", metric_name,
                  comparison_basis=comparison_basis, comparison_measure=metric_name)
+
+# Widgets retain their small rendered results; release the full daily tables
+# between interactions so concurrent visitors do not keep duplicate datasets.
+del period, valid, monthly_input, events

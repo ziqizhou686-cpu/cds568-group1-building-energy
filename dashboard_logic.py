@@ -46,11 +46,11 @@ def classify_review_status(data: pd.DataFrame, minimum_hours: int, threshold: fl
     insufficient = data["history_count"] < 4
     shifts = data["stable_baseline_shift"].fillna(False)
     flagged = data["robust_z"] >= threshold
-    labels = np.select(
+    codes = np.select(
         [missing, excluded, insufficient, shifts, flagged, data["robust_z"].notna()],
-        [STATUS_ORDER[0], STATUS_ORDER[1], STATUS_ORDER[2], STATUS_ORDER[6], STATUS_ORDER[5], STATUS_ORDER[4]],
-        default=STATUS_ORDER[3],
-    )
+        [0, 1, 2, 6, 5, 4], default=3,
+    ).astype("int8")
+    labels = pd.Categorical.from_codes(codes, categories=STATUS_ORDER)
     return pd.Series(labels, index=data.index, name="Review status")
 
 
