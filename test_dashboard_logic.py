@@ -43,7 +43,7 @@ class DashboardStatusTests(unittest.TestCase):
         data = self.table()
         statuses = classify_review_status(data, 18, 5)
         self.assertEqual(statuses.iloc[5], "Scored, below threshold")
-        self.assertEqual(statuses.iloc[6], "Stable-baseline increase")
+        self.assertEqual(statuses.iloc[6], "Large-increase cue")
 
 
 class CalendarChartTests(unittest.TestCase):

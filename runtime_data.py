@@ -59,7 +59,7 @@ def ensure_prepared(daily, source, metadata):
     import pandas as pd
 
     if not metadata.is_file():
-        raise FileNotFoundError("Missing data/metadata.csv. Restore it from the submission ZIP or run download_data.ps1.")
+        raise FileNotFoundError("Missing data/metadata.csv. Restore it from the submission ZIP or run python download_data.py.")
     try:
         record = json.loads(manifest_path(daily).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -77,7 +77,7 @@ def ensure_prepared(daily, source, metadata):
             raise ValueError(
                 "Prepared data or its manifest is missing, changed, or belongs to different preparation rules. "
                 "Restore data/processed and prepare_data.py from the same submission ZIP, "
-                "or run download_data.ps1 then prepare_data.py to rebuild from hourly data."
+                "or run python download_data.py then prepare_data.py to rebuild from hourly data."
             )
         print("Rebuilding daily data from local hourly readings...")
         build_daily(source, daily, chunksize=744, minimum_hours=18)

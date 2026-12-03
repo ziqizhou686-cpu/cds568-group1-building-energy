@@ -159,7 +159,7 @@ def main() -> None:
     print(f"Date range: {result['date'].min()} to {result['date'].max()}")
     print(f"Daily readings with at least one valid hour: {result['daily_reading'].notna().sum():,}")
     print(f"Building-days above robust z-score {args.threshold:g}: {int(robust_candidates.sum()):,}")
-    print(f"Stable-baseline increase cues: {int(result['stable_baseline_shift'].sum()):,}")
+    print(f"Large-increase cues: {int(result['stable_baseline_shift'].sum()):,}")
     print(f"Total review candidates: {int(review_candidates.sum()):,}")
 
 

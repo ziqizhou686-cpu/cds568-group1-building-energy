@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "prepared_at": "2026-11-11T12:35:26.257463+00:00",
-  "preparation_script_sha256": "eb6552d3b0ad97a9710f44245b3dc8264d6e6a69f5300296759a8505bcc02f17",
+  "prepared_at": "2026-12-03T16:40:41.012326+00:00",
+  "preparation_script_sha256": "5ce800231dd42a1af1c6f9fd3f9cce270a67354ba964da118667ffc6332cbc8f",
   "source_sha256": "b6ffc9b4dfcefe5c753594730a08ae822b0d50fec6815abb8f185591e6c630a3",
   "daily_sha256": "22f9c15efe449ddf834d1375f00d7183ed0ba6d2a52fdfa16ef9fb53c3786cfe",
   "minimum_hours": 18,

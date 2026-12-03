@@ -7,16 +7,15 @@ This file separates the official dataset material from the transformations made 
 - Dataset repository: <https://github.com/buds-lab/building-data-genome-project-2>
 - Dataset description and citation: <https://github.com/buds-lab/building-data-genome-project-2#the-building-data-genome-2-bdg2-data-set>
 - Scientific Data article: Miller, C., Kathirgamanathan, A., Picchetti, B., et al. (2020). *The Building Data Genome Project 2, energy meter data from the ASHRAE Great Energy Predictor III competition*. Scientific Data, 7, 368. <https://doi.org/10.1038/s41597-020-00712-x>
-- Repository license: <https://github.com/buds-lab/building-data-genome-project-2/blob/master/LICENSE>
+- Repository license: <https://github.com/buds-lab/building-data-genome-project-2/blob/9b97ccbe90096aff42ed4fd6493bf7ae692d7118/LICENSE>
 
-The download script selects `data/meters/cleaned/electricity_cleaned.csv` and `data/metadata/metadata.csv`. Record the date on which your group downloaded them in the final report.
+The download script selects `data/meters/cleaned/electricity_cleaned.csv` and `data/metadata/metadata.csv`. Both source hashes are checked before use.
 
 ### Local acquisition audit (2026-11-11)
 
 - Checked-out source revision: `9b97ccbe90096aff42ed4fd6493bf7ae692d7118`.
-- The original successful download date was not logged and remains **unverified**. Local source file timestamps are around 2026-11-07, but these may reflect copying or modification and must not be presented as a confirmed download date. The team should supply the actual date from its own records if available.
+- The original successful download date was not logged and remains **unverified**. Local source file timestamps are around 2026-11-07, but these may reflect copying or modification and must not be presented as a confirmed download date.
 - `data/download_record.json` stores the checked revision, SHA-256 hashes, observed timestamps, and an explicit null original download date. The audit date is not the download date.
-- Future successful runs of `download_data.ps1` automatically record a timestamp, revision, and hashes. That timestamp describes the script's successful retrieval/copy operation and may use a Git LFS cache; it does not establish a first-ever download date.
 
 ## Building-count scope
 
@@ -40,8 +39,8 @@ Daily energy is the sum of available hourly kWh. No additional conversion, cumul
 4. Count valid hourly observations and compute `coverage = valid_hours / 24`.
 5. Keep the daily row and its sum whenever at least one valid hourly reading exists; coverage filtering is applied by each consumer.
 6. Compute a one-sided same-weekday robust score from up to eight prior same-weekday slots, requiring at least four valid observations meeting the selected coverage rule. Both the baseline and MAD use missing-aware medians (`nanmedian`); missing or coverage-excluded history is omitted, without imputation or extending the window. Leave the score unavailable when historical MAD is at most 5% of the absolute baseline or the current value exceeds `baseline + 9 * abs(baseline)`. Only the latter increase creates a separate review cue (more than tenfold for a positive baseline); low variability alone does not flag a day.
-7. Save the long daily table as `data/processed/electricity_daily.parquet` and its portable SHA-256 manifest as `electricity_daily.manifest.json`. The submission includes both and the source metadata; the raw hourly CSV can be retrieved separately.
-8. In the dashboard/report generator, intersect building IDs with metadata and apply the selected hourly-coverage threshold (default 18/24 hours). Recalculate historical scores with that coverage rule before applying the robust-score threshold (default 3.5) or stable-baseline cue.
+7. Save the long daily table as `data/processed/electricity_daily.parquet` and its portable SHA-256 manifest as `electricity_daily.manifest.json`. The submission includes both and the source metadata; the submission ZIP includes the upstream cleaned hourly CSV, and the public repository can retrieve it with the pinned downloader.
+8. In the dashboard/report generator, intersect building IDs with metadata and apply the selected hourly-coverage threshold (default 18/24 hours). Recalculate historical scores with that coverage rule before applying the robust-score threshold (default 3.5) or large-increase cue.
 9. Group consecutive flagged calendar days per building into review periods. Missing, low-coverage, or unflagged dates split periods. Report flagged days, period count, start/end dates, and longest duration separately. A selected date range can truncate a period. Neither days nor periods establish independent faults.
 10. For the optional area comparison, divide each building's mean/median eligible-day kWh by its positive finite `sqm` value. Missing, non-finite, zero, or negative areas are excluded from area comparisons. The unit is kWh/m² per eligible day. No occupancy normalization is applied.
 

@@ -9,7 +9,7 @@ import pandas as pd
 STATUS_ORDER = [
     "Missing reading", "Below coverage threshold", "Insufficient history",
     "Low-variability baseline", "Scored, below threshold",
-    "Robust z-score flag", "Stable-baseline increase",
+    "Robust z-score flag", "Large-increase cue",
 ]
 
 

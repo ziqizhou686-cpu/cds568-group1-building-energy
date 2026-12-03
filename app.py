@@ -132,7 +132,7 @@ with st.sidebar.expander("Group 1 · Project and presentation"):
 
 if not DAILY_FILE.exists() or not METADATA_FILE.exists():
     st.warning("The prepared BDG2 data is not ready yet.")
-    st.markdown("Run `download_data.ps1`, then `python prepare_data.py`, and refresh this page. See `README.md` for setup.")
+    st.markdown("Run `python download_data.py`, then `python prepare_data.py`, and refresh this page. See `README.md` for setup.")
     st.stop()
 
 try:
@@ -226,7 +226,7 @@ def csv_download(label, table, name, measure=None, **measures):
 st.caption(
     f"CSV export scope: {', '.join(selected_sites) if selected_sites else 'All sites'}; "
     f"{', '.join(selected_uses) if selected_uses else 'All uses'}; {start_date} to {end_date}; "
-    f"coverage ≥ {minimum_coverage:.0%} ({minimum_hours}/24 hours); robust z ≥ {threshold:g} or a stable-baseline increase. "
+    f"coverage ≥ {minimum_coverage:.0%} ({minimum_hours}/24 hours); robust z ≥ {threshold:g} or a large-increase cue. "
     "Downloads save these filters and include the scope in the filename."
 )
 
@@ -246,7 +246,7 @@ building_count = valid["building_id"].nunique()
 observed_coverage = period.groupby("building_id", observed=True)["coverage"].mean().mean()
 events = valid[(valid["robust_z"] >= threshold) | valid["stable_baseline_shift"]].copy()
 events["Review reason"] = np.where(
-    events["stable_baseline_shift"], "Increase from stable baseline", "Robust z-score threshold"
+    events["stable_baseline_shift"], "Large-increase cue", "Robust z-score threshold"
 )
 events = assign_review_periods(events)
 review_periods = summarize_review_periods(events)
@@ -274,7 +274,7 @@ st.caption(
 
 with st.expander("Screening coverage & unscored days", expanded=events.empty):
     st.dataframe(screening_summary(period), width="stretch", hide_index=True)
-    st.caption("Missing readings and days below coverage are excluded. History requires at least four valid observations in the preceding eight same-weekday slots. Low-variability baselines have no standardized score; tenfold increases remain separate review cues. No flag does not establish normal operation.")
+    st.caption("Missing readings and days below coverage are excluded. History requires at least four valid observations in the preceding eight same-weekday slots. Low-variability baselines have no standardized score; the large-increase cue is tested separately. No flag does not establish normal operation.")
     if events.empty:
         st.info(no_flags_message(period))
 
@@ -371,7 +371,7 @@ with overview:
     else:
         if use_col:
             queue["Primary use"] = queue["building_id"].map(use_values.to_dict())
-        queue_display = queue.rename(columns={"building_id": "Building", "review_days": "Flagged days", "review_periods": "Review periods", "longest_period_days": "Longest period (days)", "stable_baseline_days": "Stable-baseline days", "highest_score": "Highest robust z-score", "highest_flagged_units": "Highest daily electricity (kWh)"})
+        queue_display = queue.rename(columns={"building_id": "Building", "review_days": "Flagged days", "review_periods": "Review periods", "longest_period_days": "Longest period (days)", "stable_baseline_days": "Large-increase days", "highest_score": "Highest robust z-score", "highest_flagged_units": "Highest daily electricity (kWh)"})
         queue_display["Electricity unit"] = ELECTRICITY_UNIT
         queue_rows = queue.head(15).merge(
             review_periods.drop_duplicates("building_id")[["building_id", "review_period_id"]],
@@ -381,13 +381,14 @@ with overview:
         st.dataframe(queue_display.head(15), width="stretch", hide_index=True, key="review_queue_selection",
                      on_select=partial(open_review_detail, queue_rows, "review_queue_selection"), selection_mode="single-row")
         csv_download("Download review queue (CSV)", queue_display, "priority_review_queue")
-        st.dataframe(review_periods.head(100), width="stretch", hide_index=True, key="review_period_selection",
+        period_display = review_periods.rename(columns={"stable_baseline_days": "large_increase_days"})
+        st.dataframe(period_display.head(100), width="stretch", hide_index=True, key="review_period_selection",
                      on_select=partial(open_review_detail, review_periods.head(100).to_dict("records"), "review_period_selection"), selection_mode="single-row")
         st.caption("Review periods show start/end dates, duration, coverage, and peak readings. Date filters may truncate a period at the selected boundaries.")
-        csv_download("Download review periods (CSV)", review_periods, "review_periods")
+        csv_download("Download review periods (CSV)", period_display, "review_periods")
 
     st.subheader("Review dates")
-    st.caption("Candidates are screening cues, not diagnoses. Stable-baseline increases have no standardized z-score.")
+    st.caption("Candidates are screening cues, not diagnoses. Large-increase cues have no standardized z-score.")
     if events.empty:
         st.info(no_flags_message(period))
     else:
@@ -549,7 +550,7 @@ with detail:
     if not flagged_dates.empty:
         fig.add_scatter(x=flagged_dates["date"], y=flagged_dates["daily_reading"], mode="markers", name="Flagged day", marker=dict(color="#ff5a5f", size=8))
     if not shift_dates.empty:
-        fig.add_scatter(x=shift_dates["date"], y=shift_dates["daily_reading"], mode="markers", name="Stable-baseline increase", marker=dict(color="#e39a2d", size=8, symbol="diamond"))
+        fig.add_scatter(x=shift_dates["date"], y=shift_dates["daily_reading"], mode="markers", name="Large-increase cue", marker=dict(color="#e39a2d", size=10, symbol="triangle-up"))
     if focus_period != "All selected dates":
         fig.add_vrect(x0=focused["period_start"], x1=focused["period_end"] + pd.Timedelta(days=1), fillcolor="#ff5a5f", opacity=0.12, line_width=0, layer="below")
     fig.update_layout(height=430, margin=dict(l=8, r=8, t=50, b=8))
@@ -567,10 +568,10 @@ with detail:
     if not chart_data.empty and pd.notna(area_values.get(building)):
         st.caption(f"Floor area: {area_values[building]:,.1f} m². Mean electricity per eligible day per m²: {chart_data['daily_reading'].mean() / area_values[building]:,.3f} kWh/m² per eligible day.")
     st.dataframe(screening_summary(building_data), width="stretch", hide_index=True)
-    st.dataframe(building_periods, width="stretch", hide_index=True)
+    st.dataframe(building_periods.rename(columns={"stable_baseline_days": "large_increase_days"}), width="stretch", hide_index=True)
     detail_table = building_data[["date", "daily_reading", "valid_hours", "coverage", "history_count", "robust_z", "stable_baseline_shift", "Review status"]].rename(columns={
         "date": "Date", "daily_reading": "Recorded electricity (kWh)", "valid_hours": "Valid hours",
-        "coverage": "Coverage", "robust_z": "Robust z-score", "stable_baseline_shift": "Stable-baseline increase",
+        "coverage": "Coverage", "robust_z": "Robust z-score", "stable_baseline_shift": "Large-increase cue",
         "history_count": "Valid prior same-weekday observations",
     })
     st.dataframe(detail_table, width="stretch", hide_index=True, height=360)
@@ -580,7 +581,7 @@ with methods:
     st.markdown(
         "- **Daily electricity (kWh):** sum of available hourly energy readings. BDG2 already standardizes energy meters to kWh; this project applies no further conversion. Incomplete days retain only the recorded hours' energy.\n"
         "- **Coverage:** valid hourly readings divided by the expected 24 hours in a day. The dashboard excludes days below the selected minimum from totals and rankings.\n"
-        "- **Outlier score:** one-sided robust z-score using prior observations for the same building and weekday. The baseline uses up to eight prior weeks and requires at least four valid observations meeting the coverage rule. Median and MAD ignore missing or excluded historical values. If historical MAD is at most 5% of baseline or the current value rises to more than ten times a nonnegative baseline, the score is left blank. Tenfold increases are separate review cues; low variability alone does not flag a day.\n"
+        "- **Outlier score:** one-sided robust z-score using prior observations for the same building and weekday. The baseline uses up to eight prior weeks and requires at least four valid observations meeting the coverage rule. Median and MAD ignore missing or excluded historical values. If historical MAD is at most 5% of baseline or the current value rises to more than ten times a positive baseline, the score is left blank. Large-increase cues are evaluated separately; low variability alone does not flag a day.\n"
         "- **Ranking:** total recorded kWh, mean kWh per eligible day, or mean kWh per eligible day divided by positive floor area in m². Only the third option adjusts for area. Occupancy, weather, and schedules are not adjusted.\n"
         "- **Review period:** consecutive flagged calendar days for one building within the selected range. A missing, excluded, or unflagged day breaks the period. Days and periods do not count independent faults. Queue priority uses longest duration, flagged days, and peak robust score."
     )
@@ -604,7 +605,7 @@ with methods:
         except (ValueError, OSError):
             st.caption("Download record could not be read; see DATA_PROVENANCE.md.")
     else:
-        st.caption("Original download date unverified. Future downloads record their timestamp and source revision automatically.")
+        st.caption("Original download date unverified. See DATA_PROVENANCE.md for the recorded revision.")
     csv_download("Download filtered relationship table (CSV)", by_building, "building_relationships", metric_name,
                  comparison_basis=comparison_basis, comparison_measure=metric_name)
 

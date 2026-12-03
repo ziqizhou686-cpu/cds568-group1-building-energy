@@ -93,7 +93,7 @@ def main() -> None:
     eligible = daily[(daily["coverage"] >= config.minimum_coverage) & daily["daily_reading"].notna()].copy()
     flagged = eligible[(eligible["robust_z"] >= config.threshold) | eligible["stable_baseline_shift"]].copy()
     flagged["review_reason"] = np.where(
-        flagged["stable_baseline_shift"], "Increase from stable baseline", "Robust z-score threshold"
+        flagged["stable_baseline_shift"], "Large-increase cue", "Robust z-score threshold"
     )
     flagged = assign_review_periods(flagged)
     review_periods = summarize_review_periods(flagged)
@@ -188,7 +188,7 @@ def main() -> None:
         f"- Consecutive review periods: {len(review_periods):,}; these are not independent fault counts",
         f"- Eligible buildings with positive finite floor area: {audit['area_available']:,}/{audit['buildings']:,}; with recorded occupants (including zero): {audit['occupants_available']:,}/{audit['buildings']:,}",
         f"- Original download date: {record.get('downloaded_at') or 'unverified; local file timestamps are not proof of download date'}",
-        f"- Candidates from a stable-baseline increase: {int(flagged['stable_baseline_shift'].sum()):,}",
+        f"- Candidates from a large-increase cue: {int(flagged['stable_baseline_shift'].sum()):,}",
         f"- Candidates at robust z-score >= {config.threshold:g}: {int((flagged['robust_z'] >= config.threshold).sum()):,}",
         "",
         "## Findings",
@@ -221,7 +221,7 @@ def main() -> None:
             f"- **Sustained-change review:** `{case['building_id']}`, {case['period_start']:%Y-%m-%d} to {case['period_end']:%Y-%m-%d}: "
             f"{int(case['review_days'])} flagged days grouped into one review period; minimum daily coverage {case['minimum_coverage']:.0%}; "
             f"peak daily electricity {fmt(case['highest_flagged_units'])} kWh; highest available robust z-score {fmt(case['highest_score'])}; "
-            f"{int(case['stable_baseline_days'])} stable-baseline flagged days. The preceding 28 calendar days contain {len(before)} eligible days "
+            f"{int(case['stable_baseline_days'])} large-increase days. The preceding 28 calendar days contain {len(before)} eligible days "
             f"with median {fmt(before['daily_reading'].median())} kWh per eligible day (descriptive context, not the scoring baseline). "
             "Check the onset against meter records and schedule/control changes before considering equipment inspection. This is evidence for one sustained-pattern review, not proof of that many faults."
         )
@@ -237,7 +237,7 @@ def main() -> None:
         "- Source: Building Data Genome Project 2 cleaned electricity table and metadata.",
         "- Additional processing: timestamp parsing, numeric coercion, daily sum, valid-hour coverage, same-weekday robust score, and coverage filtering.",
         "- Missing values: invalid hourly readings are not imputed; days below the selected coverage threshold are excluded from primary summaries.",
-        "- Robust scores are unavailable when same-weekday historical MAD is at most 5% of the absolute baseline. Only values above baseline + 9 * abs(baseline) create a separate stable-baseline review cue; low variability alone does not flag a day.",
+        "- Robust scores are unavailable when same-weekday historical MAD is at most 5% of the absolute baseline. Only values above baseline + 9 * abs(baseline) create a separate large-increase cue; low variability alone does not flag a day.",
         "- Area comparison: mean daily reading / positive finite `sqm`. Missing, non-finite, or non-positive areas are excluded from this comparison; occupancy is not imputed. Area is from BDG2 metadata, not an additional external dataset.",
         "- Consecutive flagged dates are grouped per building; missing, low-coverage, and unflagged dates split periods. Period boundaries refer to the analyzed date range.",
         "- Electricity is hourly energy in kWh according to the official BDG2 paper; sum available hourly values to obtain recorded daily kWh. The dataset has already converted site units, so no further rescaling is applied. Values are not extrapolated to missing hours.",
