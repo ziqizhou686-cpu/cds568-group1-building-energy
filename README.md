@@ -2,9 +2,13 @@
 
 Open the interactive dashboard at https://cds568-group1-energy.streamlit.app/. Facilities managers can choose which buildings and dates to inspect and export the readings and selection criteria. The report and slides are available in the project materials panel.
 
+The course submission is `CDS568_Group1_Submission.zip`. Its Python application, test modules and pinned dependencies correspond to [application-code commit 71e219683c6a579ef8028bbe69327e3212f05dc7](https://github.com/ziqizhou686-cpu/cds568-group1-building-energy/tree/71e219683c6a579ef8028bbe69327e3212f05dc7). The BDG2 source revision is listed under “Rebuild and check”. The report, slides and editable Word copy are in `materials/` in the ZIP.
+
 ## Run the included dashboard
 
 Extract the complete submission ZIP. Open a terminal in the folder containing app.py and use Python 3.12. The following PowerShell commands create a fresh local environment and start the app. On macOS or Linux, use python3.12 to create the environment and .venv/bin/python for the following commands.
+
+If the Windows launcher does not list Python 3.12, use the full path to an installed Python 3.12 executable in the first command, e.g. `& "C:\path\to\Python312\python.exe" -m venv .venv`.
 
 ~~~powershell
 py -3.12 -m venv .venv
